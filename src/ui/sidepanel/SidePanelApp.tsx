@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
-import { Archive, Bot, Brain, Clock, Search, Settings } from 'lucide-react';
+import { Archive, Bot, Brain, Clock, Network, Search, Settings } from 'lucide-react';
 import { SearchTab } from '../components/SearchTab';
 import { AssistantTab } from '../components/AssistantTab';
 import { ArchiveTab } from '../components/ArchiveTab';
+import { GraphTab } from '../components/GraphTab';
 import { HistoryTab } from '../components/HistoryTab';
 import { SettingsTab } from '../components/SettingsTab';
 
-type TabId = 'search' | 'assistant' | 'archive' | 'history' | 'settings';
+type TabId = 'search' | 'assistant' | 'archive' | 'graph' | 'history' | 'settings';
 
 const TABS: Array<{ id: TabId; label: string; icon: React.FC<{ className?: string }> }> = [
   { id: 'search', label: 'Search', icon: Search },
   { id: 'assistant', label: 'Ask AI', icon: Bot },
   { id: 'archive', label: 'Archive', icon: Archive },
+  { id: 'graph', label: 'Graph', icon: Network },
   { id: 'history', label: 'History', icon: Clock },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -38,7 +40,7 @@ export const SidePanelApp: React.FC = () => {
           </div>
         </div>
 
-        <nav className="grid grid-cols-5 gap-1 mt-3 bg-slate-900 p-1 rounded-lg border border-slate-800">
+        <nav className="grid grid-cols-6 gap-1 mt-3 bg-slate-900 p-1 rounded-lg border border-slate-800">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -64,6 +66,7 @@ export const SidePanelApp: React.FC = () => {
         {activeTab === 'search' && <SearchTab onToggleStar={handleToggleStar} />}
         {activeTab === 'assistant' && <AssistantTab />}
         {activeTab === 'archive' && <ArchiveTab onToggleStar={handleToggleStar} />}
+        {activeTab === 'graph' && <GraphTab />}
         {activeTab === 'history' && <HistoryTab onToggleStar={handleToggleStar} />}
         {activeTab === 'settings' && <SettingsTab />}
       </main>

@@ -235,6 +235,66 @@ export interface SearchHit {
   vectorScore: number;
   bm25Score: number;
   matchedMedia?: MediaRecord[];
+  matchedSegments?: MediaSegmentRecord[];
+}
+
+export interface KnowledgeGraphNode {
+  id: string;
+  label: string;
+  kind: 'page' | 'entity';
+  category?: PageCategory;
+  entityType?: EntityRecord['type'];
+  url?: string;
+  degree: number;
+}
+
+export interface KnowledgeGraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  relationType: RelationshipRecord['relationType'];
+  weight: number;
+}
+
+export interface KnowledgeGraphData {
+  nodes: KnowledgeGraphNode[];
+  edges: KnowledgeGraphEdge[];
+}
+
+export interface ResearchSession {
+  id: string;
+  title: string;
+  startedAt: number;
+  endedAt: number;
+  pages: PageRecord[];
+  topTopics: string[];
+}
+
+export interface SnapshotDiffLine {
+  type: 'unchanged' | 'added' | 'removed';
+  text: string;
+}
+
+export interface SnapshotDiffResult {
+  olderSnapshotId: string;
+  newerSnapshotId: string;
+  addedCount: number;
+  removedCount: number;
+  lines: SnapshotDiffLine[];
+  aiSummary?: string;
+}
+
+export interface BenchmarkMetric {
+  mode: 'bm25' | 'vector' | 'hybrid';
+  recallAt3: number;
+  mrr: number;
+  avgLatencyMs: number;
+}
+
+export interface BenchmarkReport {
+  queryCount: number;
+  metrics: BenchmarkMetric[];
+  ranAt: number;
 }
 
 export interface StorageStats {

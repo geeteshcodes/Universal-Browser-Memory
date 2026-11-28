@@ -1,9 +1,27 @@
 import React, { useState } from 'react';
-import { ExternalLink, Filter, Search, Star } from 'lucide-react';
-import type { PageCategory, SearchFilters, SearchHit } from '../../types/memory';
+import { ExternalLink, Filter, Play, Search, Star } from 'lucide-react';
+import type { Modality, PageCategory, SearchFilters, SearchHit } from '../../types/memory';
 
 interface SearchTabProps {
   onToggleStar: (pageId: string, starred: boolean) => Promise<void>;
+}
+
+function formatTimestamp(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function buildTimestampUrl(baseUrl: string, sec: number): string {
+  try {
+    const u = new URL(baseUrl);
+    if (u.hostname.includes('youtube.com') || u.hostname === 'youtu.be') {
+      u.searchParams.set('t', `${Math.floor(sec)}s`);
+    }
+    return u.toString();
+  } catch {
+    return baseUrl;
+  }
 }
 
 const CATEGORIES: Array<{ value: '' | PageCategory; label: string }> = [
@@ -20,6 +38,7 @@ const CATEGORIES: Array<{ value: '' | PageCategory; label: string }> = [
 export const SearchTab: React.FC<SearchTabProps> = ({ onToggleStar }) => {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<'' | PageCategory>('');
+  const [modality, setModality] = useState<'' | Modality>('');
   const [starredOnly, setStarredOnly] = useState(false);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
@@ -35,6 +54,7 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onToggleStar }) => {
         limit: 20,
         starredOnly: starredOnly || undefined,
         category: category || undefined,
+        modality: modality || undefined,
       };
       const res = await chrome.runtime.sendMessage({
         type: 'SEARCH_MEMORY',
@@ -92,6 +112,18 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onToggleStar }) => {
                 {c.label}
               </option>
             ))}
+          </select>
+
+          <select
+            value={modality}
+            onChange={(e) => setModality(e.target.value as '' | Modality)}
+            className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs focus:outline-none focus:border-indigo-500"
+          >
+            <option value="">All media</option>
+            <option value="text">Text</option>
+            <option value="image">Images</option>
+            <option value="video">Video</option>
+            <option value="audio">Audio</option>
           </select>
 
           <label className="flex items-center gap-1.5 cursor-pointer select-none ml-auto">
@@ -153,6 +185,28 @@ export const SearchTab: React.FC<SearchTabProps> = ({ onToggleStar }) => {
             <p className="mt-2 text-xs text-slate-300 line-clamp-3 leading-relaxed">
               {hit.chunk.text}
             </p>
+
+            {hit.matchedSegments && hit.matchedSegments.length > 0 && (
+              <div className="mt-2 pt-2 border-t border-slate-800 flex flex-wrap gap-1.5">
+                {hit.matchedSegments.slice(0, 3).map((seg) => (
+                  <a
+                    key={seg.id}
+                    href={buildTimestampUrl(hit.page.url, seg.startSec)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[10px] bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/30 text-indigo-200 px-2 py-0.5 rounded"
+                  >
+                    <Play className="w-2.5 h-2.5" />
+                    <span className="font-mono">{formatTimestamp(seg.startSec)}</span>
+                    {seg.transcriptText && (
+                      <span className="truncate max-w-[140px] opacity-80">
+                        {seg.transcriptText}
+                      </span>
+                    )}
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </div>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Archive, ChevronRight, ExternalLink, History, Star, Trash2 } from 'lucide-react';
+import { Archive, ChevronRight, ExternalLink, GitCompare, History, Star, Trash2 } from 'lucide-react';
 import { deletePage, getAllPages, getSnapshotsForPage } from '../../db/memoryRepository';
-import type { PageRecord, SnapshotRecord } from '../../types/memory';
+import type { PageRecord, SnapshotDiffResult, SnapshotRecord } from '../../types/memory';
 
 interface ArchiveTabProps {
   onToggleStar: (pageId: string, starred: boolean) => Promise<void>;
@@ -12,6 +12,8 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ onToggleStar }) => {
   const [selectedPage, setSelectedPage] = useState<PageRecord | null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotRecord[]>([]);
   const [activeSnapshot, setActiveSnapshot] = useState<SnapshotRecord | null>(null);
+  const [diffResult, setDiffResult] = useState<SnapshotDiffResult | null>(null);
+  const [diffLoading, setDiffLoading] = useState(false);
 
   const loadStarred = async () => {
     const starred = await getAllPages({ starredOnly: true });
@@ -24,9 +26,29 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ onToggleStar }) => {
 
   const openSnapshots = async (page: PageRecord) => {
     setSelectedPage(page);
+    setDiffResult(null);
     const snaps = await getSnapshotsForPage(page.id);
     setSnapshots(snaps);
     setActiveSnapshot(snaps[0] || null);
+  };
+
+  const handleCompareLatest = async () => {
+    if (!selectedPage || snapshots.length < 2) return;
+    setDiffLoading(true);
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: 'DIFF_SNAPSHOTS',
+        pageId: selectedPage.id,
+        olderSnapshotId: snapshots[1].id,
+        newerSnapshotId: snapshots[0].id,
+        includeAiSummary: true,
+      });
+      if (res?.ok) {
+        setDiffResult(res.diff);
+      }
+    } finally {
+      setDiffLoading(false);
+    }
   };
 
   const handleUnstar = async (pageId: string) => {
@@ -79,18 +101,33 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ onToggleStar }) => {
           </div>
         </div>
 
-        <div className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-          <History className="w-3.5 h-3.5 text-indigo-400" />
-          <span>Historical Snapshots ({snapshots.length})</span>
+        <div className="flex items-center justify-between text-xs font-medium text-slate-300">
+          <span className="flex items-center gap-1.5">
+            <History className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Historical Snapshots ({snapshots.length})</span>
+          </span>
+          {snapshots.length >= 2 && (
+            <button
+              onClick={() => (diffResult ? setDiffResult(null) : handleCompareLatest())}
+              disabled={diffLoading}
+              className="flex items-center gap-1 text-[11px] bg-slate-800 hover:bg-slate-700 text-indigo-300 px-2 py-1 rounded transition"
+            >
+              <GitCompare className="w-3 h-3" />
+              <span>{diffLoading ? 'Diffing...' : diffResult ? 'Hide Diff' : 'Compare Latest'}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-1.5">
           {snapshots.map((snap, idx) => (
             <button
               key={snap.id}
-              onClick={() => setActiveSnapshot(snap)}
+              onClick={() => {
+                setDiffResult(null);
+                setActiveSnapshot(snap);
+              }}
               className={`px-2.5 py-1 rounded text-[11px] border transition ${
-                activeSnapshot?.id === snap.id
+                !diffResult && activeSnapshot?.id === snap.id
                   ? 'bg-indigo-600 border-indigo-500 text-white'
                   : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
               }`}
@@ -100,10 +137,41 @@ export const ArchiveTab: React.FC<ArchiveTabProps> = ({ onToggleStar }) => {
           ))}
         </div>
 
-        {activeSnapshot && (
-          <div className="bg-slate-900 border border-slate-800 rounded-lg p-3 text-xs text-slate-300 max-h-[340px] overflow-y-auto leading-relaxed whitespace-pre-wrap">
-            {activeSnapshot.textContent}
+        {diffResult ? (
+          <div className="bg-slate-900 border border-slate-800 rounded-lg p-3 text-xs max-h-[340px] overflow-y-auto flex flex-col gap-2">
+            <div className="flex items-center gap-3 text-[11px]">
+              <span className="text-emerald-400">+{diffResult.addedCount} added</span>
+              <span className="text-rose-400">-{diffResult.removedCount} removed</span>
+            </div>
+            {diffResult.aiSummary && (
+              <div className="bg-indigo-600/15 border border-indigo-500/30 rounded p-2 text-[11px] text-indigo-200">
+                {diffResult.aiSummary}
+              </div>
+            )}
+            <div className="flex flex-col gap-1 font-mono text-[11px]">
+              {diffResult.lines.map((l, idx) => (
+                <div
+                  key={idx}
+                  className={`px-1.5 py-0.5 rounded ${
+                    l.type === 'added'
+                      ? 'bg-emerald-500/15 text-emerald-300'
+                      : l.type === 'removed'
+                        ? 'bg-rose-500/15 text-rose-300 line-through'
+                        : 'text-slate-400'
+                  }`}
+                >
+                  {l.type === 'added' ? '+ ' : l.type === 'removed' ? '- ' : '  '}
+                  {l.text}
+                </div>
+              ))}
+            </div>
           </div>
+        ) : (
+          activeSnapshot && (
+            <div className="bg-slate-900 border border-slate-800 rounded-lg p-3 text-xs text-slate-300 max-h-[340px] overflow-y-auto leading-relaxed whitespace-pre-wrap">
+              {activeSnapshot.textContent}
+            </div>
+          )
         )}
       </div>
     );

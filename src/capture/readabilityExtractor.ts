@@ -89,6 +89,81 @@ function extractImages(doc: Document, baseUrl: string): ExtractedMediaItem[] {
   return items;
 }
 
+function extractProductSpecs(doc: Document, jsonLd: Record<string, unknown>[]): {
+  price?: string;
+  specs?: Record<string, string>;
+} {
+  const specs: Record<string, string> = {};
+  let price: string | undefined;
+
+  for (const item of jsonLd) {
+    const offers = item.offers as Record<string, unknown> | undefined;
+    if (offers && typeof offers === 'object' && offers.price) {
+      const currency = offers.priceCurrency ? String(offers.priceCurrency) + ' ' : '';
+      price = `${currency}${String(offers.price)}`.trim();
+    }
+  }
+
+  // Extract key-value pairs from spec tables and definition lists
+  const rows = Array.from(doc.querySelectorAll('table tr'));
+  for (const row of rows.slice(0, 40)) {
+    const cells = row.querySelectorAll('th, td');
+    if (cells.length === 2) {
+      const key = cells[0].textContent?.replace(/\s+/g, ' ').trim();
+      const val = cells[1].textContent?.replace(/\s+/g, ' ').trim();
+      if (key && val && key.length <= 50 && val.length <= 160) {
+        specs[key] = val;
+      }
+    }
+  }
+
+  const dts = Array.from(doc.querySelectorAll('dl dt'));
+  for (const dt of dts.slice(0, 30)) {
+    const dd = dt.nextElementSibling;
+    if (dd && dd.tagName.toLowerCase() === 'dd') {
+      const key = dt.textContent?.replace(/\s+/g, ' ').trim();
+      const val = dd.textContent?.replace(/\s+/g, ' ').trim();
+      if (key && val && key.length <= 50 && val.length <= 160) {
+        specs[key] = val;
+      }
+    }
+  }
+
+  return {
+    price,
+    specs: Object.keys(specs).length > 0 ? specs : undefined,
+  };
+}
+
+function extractVideoAndAudioElements(doc: Document, baseUrl: string): ExtractedMediaItem[] {
+  const items: ExtractedMediaItem[] = [];
+  const videos = Array.from(doc.querySelectorAll('video'));
+  for (const v of videos.slice(0, 5)) {
+    const src = v.getAttribute('src') || v.querySelector('source')?.getAttribute('src') || baseUrl;
+    const title = v.getAttribute('title') || v.getAttribute('aria-label') || doc.title;
+    items.push({
+      modality: 'video',
+      srcUrl: src,
+      title: title || undefined,
+      durationSec: Number.isFinite(v.duration) && v.duration > 0 ? Math.round(v.duration) : undefined,
+    });
+  }
+
+  const audios = Array.from(doc.querySelectorAll('audio'));
+  for (const a of audios.slice(0, 5)) {
+    const src = a.getAttribute('src') || a.querySelector('source')?.getAttribute('src') || baseUrl;
+    const title = a.getAttribute('title') || a.getAttribute('aria-label') || doc.title;
+    items.push({
+      modality: 'audio',
+      srcUrl: src,
+      title: title || undefined,
+      durationSec: Number.isFinite(a.duration) && a.duration > 0 ? Math.round(a.duration) : undefined,
+    });
+  }
+
+  return items;
+}
+
 function inferCategory(doc: Document, url: string, jsonLd: Record<string, unknown>[]): PageCategory {
   const lowerUrl = url.toLowerCase();
   if (lowerUrl.includes('/docs/') || lowerUrl.includes('documentation') || lowerUrl.includes('developer.')) {
@@ -135,6 +210,7 @@ export function extractPageFromDocument(doc: Document, url: string): ExtractedPa
   const adapter = runSiteAdapter(doc, url);
   const jsonLd = extractJsonLd(doc);
   const headings = extractHeadings(doc);
+  const productInfo = extractProductSpecs(doc, jsonLd);
 
   const keywordsRaw = getMeta(doc, 'keywords');
   const keywords = keywordsRaw
@@ -147,16 +223,25 @@ export function extractPageFromDocument(doc: Document, url: string): ExtractedPa
     author: adapter.metadata?.author || getMeta(doc, 'author'),
     publishedAt: getMeta(doc, 'article:published_time') || getMeta(doc, 'date'),
     siteName: adapter.metadata?.siteName || getMeta(doc, 'og:site_name'),
+    price: adapter.metadata?.price || productInfo.price,
+    specs: adapter.metadata?.specs || productInfo.specs,
     jsonLd: jsonLd.length > 0 ? jsonLd : undefined,
   };
 
-  const combinedText = [articleTitle, metadata.description, articleText, adapter.extraText]
+  const specsText = metadata.specs
+    ? Object.entries(metadata.specs)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join('. ')
+    : '';
+
+  const combinedText = [articleTitle, metadata.description, specsText, articleText, adapter.extraText]
     .filter(Boolean)
     .join('\n\n')
     .trim();
 
   const media: ExtractedMediaItem[] = [
     ...(adapter.media || []),
+    ...extractVideoAndAudioElements(doc, url),
     ...extractImages(doc, url),
   ];
 

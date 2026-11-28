@@ -11,6 +11,7 @@ export const PopupApp: React.FC = () => {
   const [status, setStatus] = useState('');
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [recommendations, setRecommendations] = useState<PageRecord[]>([]);
 
   const refresh = async () => {
     const [st, idxState] = await Promise.all([
@@ -24,6 +25,19 @@ export const PopupApp: React.FC = () => {
     if (tab?.url) {
       const existing = await getPageByUrl(tab.url);
       setCurrentPage(existing || null);
+      if (tab.title) {
+        const recRes = await chrome.runtime
+          .sendMessage({
+            type: 'GET_RECOMMENDATIONS',
+            queryText: tab.title,
+            excludeUrl: tab.url,
+            limit: 2,
+          })
+          .catch(() => null);
+        if (recRes?.ok) {
+          setRecommendations(recRes.recommendations || []);
+        }
+      }
     }
   };
 
@@ -163,6 +177,26 @@ export const PopupApp: React.FC = () => {
             >
               <span className="truncate text-indigo-300">{hit.page.title}</span>
               <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
+            </a>
+          ))}
+        </div>
+      )}
+
+      {recommendations.length > 0 && hits.length === 0 && (
+        <div className="flex flex-col gap-1">
+          <div className="text-[10px] uppercase tracking-wider text-slate-400">
+            Related in your memory
+          </div>
+          {recommendations.map((rec) => (
+            <a
+              key={rec.id}
+              href={rec.url}
+              target="_blank"
+              rel="noreferrer"
+              className="bg-slate-900/70 hover:bg-slate-800 border border-slate-800 rounded p-1.5 flex items-center justify-between gap-2 text-[11px]"
+            >
+              <span className="truncate text-slate-300">{rec.title}</span>
+              <ExternalLink className="w-3 h-3 text-slate-500 shrink-0" />
             </a>
           ))}
         </div>

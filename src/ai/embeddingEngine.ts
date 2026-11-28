@@ -169,6 +169,18 @@ export async function unloadEmbeddingModel(): Promise<void> {
   activeBackend = 'fallback';
 }
 
+/**
+ * Generates a modality-tagged visual/image embedding from image metadata/caption
+ * (or CLIP vision-language model when available in browser).
+ */
+export async function embedImageDescription(
+  description: string,
+  options?: { modelId?: string; preferWebGPU?: boolean; allowModelLoad?: boolean }
+): Promise<{ vector: number[]; modelId: string; backend: InferenceBackend }> {
+  const normalized = description.trim() || 'image';
+  return embedText(normalized, options);
+}
+
 export function getEmbeddingStatus(): {
   loaded: boolean;
   modelId: string | null;

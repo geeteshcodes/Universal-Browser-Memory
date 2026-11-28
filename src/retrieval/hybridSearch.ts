@@ -14,11 +14,12 @@ export async function hybridSearch(
   const limit = filters.limit ?? 15;
   const alpha = settings.hybridAlpha; // e.g., 0.65 vector, 0.35 BM25
 
-  const [allPages, allChunks, allEmbeddings, allMedia] = await Promise.all([
+  const [allPages, allChunks, allEmbeddings, allMedia, allSegments] = await Promise.all([
     db.getAll('pages'),
     db.getAll('chunks'),
     db.getAll('embeddings'),
     db.getAll('media'),
+    db.getAll('media_segments'),
   ]);
 
   const pageMap = new Map<string, PageRecord>();
@@ -94,10 +95,27 @@ export async function hybridSearch(
   const seenPages = new Set<string>();
   const hits: SearchHit[] = [];
 
+  const queryTerms = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((t) => t.length > 2);
+
   for (const item of scoredChunks) {
     if (seenPages.has(item.page.id)) continue;
     seenPages.add(item.page.id);
     const pageMedia = allMedia.filter((m) => m.pageId === item.page.id);
+    const pageSegments = allSegments
+      .filter((s) => s.pageId === item.page.id)
+      .map((s) => {
+        const text = (s.transcriptText || s.frameDescription || '').toLowerCase();
+        const matches = queryTerms.reduce((acc, term) => acc + (text.includes(term) ? 1 : 0), 0);
+        return { seg: s, matches };
+      })
+      .filter((x) => x.matches > 0 || queryTerms.length === 0)
+      .sort((a, b) => b.matches - a.matches || a.seg.startSec - b.seg.startSec)
+      .slice(0, 5)
+      .map((x) => x.seg);
+
     hits.push({
       page: item.page,
       chunk: item.chunk,
@@ -105,6 +123,7 @@ export async function hybridSearch(
       vectorScore: item.vectorScore,
       bm25Score: item.bm25Score,
       matchedMedia: pageMedia.length > 0 ? pageMedia : undefined,
+      matchedSegments: pageSegments.length > 0 ? pageSegments : undefined,
     });
     if (hits.length >= limit) break;
   }

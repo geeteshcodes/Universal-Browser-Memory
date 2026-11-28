@@ -1,13 +1,20 @@
 import { fallbackEmbed } from '../ai/embeddingEngine';
 import { runConversationalRag } from '../ai/ragPipeline';
 import {
+  detectResearchSessions,
+  getKnowledgeGraphData,
+  getRecommendationsForPage,
+} from '../knowledge/knowledgeGraph';
+import {
   getPageByUrl,
   getSettings,
+  getSnapshotsForPage,
   savePageCapture,
   setPageStarred,
 } from '../db/memoryRepository';
 import { shouldIndexUrl } from '../privacy/privacyFilter';
 import { hybridSearch } from '../retrieval/hybridSearch';
+import { diffSnapshots } from '../storage/snapshotDiff';
 import { runStorageCleanup } from '../storage/storageManager';
 import type { ExtractedPagePayload, SearchFilters } from '../types/memory';
 
@@ -204,6 +211,44 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             });
           }
           sendResponse({ ok: true });
+          break;
+        }
+
+        case 'GET_KNOWLEDGE_GRAPH': {
+          const graph = await getKnowledgeGraphData();
+          sendResponse({ ok: true, graph });
+          break;
+        }
+
+        case 'GET_RESEARCH_SESSIONS': {
+          const sessions = await detectResearchSessions(Number(message.gapMinutes) || 45);
+          sendResponse({ ok: true, sessions });
+          break;
+        }
+
+        case 'GET_RECOMMENDATIONS': {
+          const text = String(message.queryText || '');
+          const { vector } = await embedViaOffscreen(text, false);
+          const recommendations = await getRecommendationsForPage(
+            text,
+            vector,
+            message.excludeUrl ? String(message.excludeUrl) : undefined,
+            Number(message.limit) || 4
+          );
+          sendResponse({ ok: true, recommendations });
+          break;
+        }
+
+        case 'DIFF_SNAPSHOTS': {
+          const snaps = await getSnapshotsForPage(String(message.pageId));
+          const older = snaps.find((s) => s.id === message.olderSnapshotId);
+          const newer = snaps.find((s) => s.id === message.newerSnapshotId);
+          if (!older || !newer) {
+            sendResponse({ ok: false, error: 'Snapshots not found' });
+            break;
+          }
+          const diff = await diffSnapshots(older, newer, Boolean(message.includeAiSummary));
+          sendResponse({ ok: true, diff });
           break;
         }
 

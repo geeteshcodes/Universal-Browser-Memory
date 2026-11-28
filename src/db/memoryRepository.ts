@@ -1,6 +1,7 @@
 import { getDB } from './database';
 import { deleteOpfsFile, readOpfsText, writeOpfsText } from './opfs';
 import { chunkText } from '../capture/chunker';
+import { extractEntitiesFromPayload } from '../knowledge/knowledgeGraph';
 import {
   DEFAULT_SETTINGS,
   type ChunkRecord,
@@ -205,8 +206,9 @@ export async function savePageCapture(
       }
     }
 
-    // Entities & relationships
-    for (const ent of payload.entities) {
+    // Entities & relationships (auto-extracted + site adapter entities)
+    const extractedEntities = extractEntitiesFromPayload(payload);
+    for (const ent of extractedEntities) {
       const normName = ent.name.trim().toLowerCase();
       if (!normName) continue;
       let existingEnt = await db.getFromIndex('entities', 'by-normalizedName', normName);
